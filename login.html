@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login — School Gaming League</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="border-b border-gray-800 bg-gray-900/80 backdrop-blur sticky top-0 z-50">
+    <nav class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+        <a href="index.html" class="text-xl font-bold text-white" style="font-size:28px;">🎮 School Gaming League</a>
+        <div class="flex gap-4 text-sm">
+            <a href="index.html" class="hover:text-indigo-400 transition-colors">Home</a>
+            <a href="login.html" class="text-indigo-400 font-medium" id="login-link">Login</a>
+        </div>
+    </nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-8">
+    <h2 class="text-2xl font-bold mb-6">Login</h2>
+    <div class="bg-gray-800/60 rounded-2xl p-6 max-w-sm border border-gray-700/50">
+        <label class="block text-sm text-gray-400 mb-2" for="class-select">Select your classroom</label>
+        <select id="class-select" class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white mb-4 focus:border-indigo-500 outline-none">
+            <option value="">-- Select --</option>
+            <option value="Room A">Room A</option>
+            <option value="Room B">Room B</option>
+            <option value="Room C">Room C</option>
+        </select>
+        <button id="login-btn" class="bg-indigo-600 hover:bg-indigo-500 w-full py-2 rounded-lg font-medium transition-colors">Login</button>
+        <p id="status-msg" class="mt-3 text-sm text-gray-400"></p>
+    </div>
+</main>
+
+<footer class="border-t border-gray-800 mt-12 py-6 text-center text-gray-500 text-sm">
+    <p>© 2026 School Gaming League • Built for competition</p>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script>
+    const currentUser = loadUser();
+    const statusMsg = document.getElementById('status-msg');
+
+    if (currentUser) {
+        const name = currentUser.admin ? 'Admin' : currentUser.classroom;
+        statusMsg.innerHTML = `Currently logged in as <strong class="text-white">${name}</strong>. <button id="logout-btn" class="text-red-400 underline ml-1">Logout</button>`;
+        document.getElementById('login-link').textContent = name + ' ✓';
+    }
+
+    document.getElementById('login-btn').onclick = () => {
+        const val = document.getElementById('class-select').value;
+        if (!val) return;
+        const user = val === 'admin' ? { admin: true } : { classroom: val };
+        saveUser(user);
+        location.href = 'index.html';
+    };
+
+    document.addEventListener('click', e => {
+        if (e.target.id === 'logout-btn') {
+            saveUser(null);
+            location.reload();
+        }
+    });
+</script>
+</body>
+</html>

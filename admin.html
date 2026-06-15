@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin — School Gaming League</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="border-b border-gray-800 bg-gray-900/80 backdrop-blur sticky top-0 z-50">
+    <nav class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+        <a href="index.html" class="text-xl font-bold text-white" style="font-size:28px;">🎮 School Gaming League</a>
+        <div class="flex gap-4 text-sm">
+            <a href="index.html" class="hover:text-indigo-400 transition-colors">Home</a>
+            <a href="login.html" class="hover:text-indigo-400 transition-colors" id="login-link">Login</a>
+        </div>
+    </nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-8" id="app">
+    <p class="text-gray-400">Checking access...</p>
+</main>
+
+<div id="modal-backdrop"></div>
+
+<footer class="border-t border-gray-800 mt-12 py-6 text-center text-gray-500 text-sm">
+    <p>© 2026 School Gaming League • Built for competition</p>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script>
+    const currentUser = loadUser();
+
+    if (!currentUser?.admin) {
+        document.getElementById('app').innerHTML = `
+            <p class="text-gray-400">Admin access required.
+                <a href="login.html" class="text-indigo-400 underline ml-1">Login</a>
+            </p>`;
+    } else {
+        document.getElementById('login-link').textContent = 'Admin ✓';
+        renderAdmin();
+    }
+
+    function renderAdmin() {
+        const g = games();
+        document.getElementById('app').innerHTML = `
+            <h2 class="text-2xl font-bold mb-6">Admin Dashboard</h2>
+
+            <div class="bg-gray-800/60 rounded-2xl p-6 mb-8 border border-gray-700/50">
+                <h3 class="font-semibold mb-4">Create Game</h3>
+                <div class="space-y-3">
+                    <input id="new-game" type="text" placeholder="Game name"
+                        class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
+                    <div class="flex gap-3">
+                        <div class="flex-1">
+                            <label class="block text-xs text-gray-400 mb-1">Minimum Score</label>
+                            <input id="min-score" type="number" value="0"
+                                class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-xs text-gray-400 mb-1">Maximum Score</label>
+                            <input id="max-score" type="number" value="100"
+                                class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
+                        </div>
+                    </div>
+                    <button id="add-game-btn" class="bg-green-600 hover:bg-green-500 px-5 py-2 rounded-lg font-medium transition-colors">Create Game</button>
+                </div>
+                <p id="admin-msg" class="text-sm mt-3 text-gray-400"></p>
+            </div>
+
+            <div class="bg-gray-800/60 rounded-2xl p-6 border border-gray-700/50">
+                <h3 class="font-semibold mb-3">Manage Games</h3>
+                ${g.length === 0 ? '<p class="text-gray-500">No games yet.</p>' : ''}
+                <div class="space-y-2" id="games-list">
+                    ${g.map(game => {
+            const submissionCount = scores().filter(s => s.game_slug === game.game_slug).length;
+            return `
+                        <div class="flex justify-between items-center bg-gray-900/50 rounded-lg px-4 py-3">
+                            <div>
+                                <div class="font-medium">${game.game_name}</div>
+                                <div class="text-xs text-gray-500">Score range: ${game.min_score}–${game.max_score}</div>
+                                <div class="text-xs text-gray-500 mt-1">Submissions: ${submissionCount}</div>
+                            </div>
+                            <div class="flex gap-2">
+                                <button data-edit="${game.__backendId}" class="edit-btn text-blue-400 hover:text-blue-300 text-sm px-3 py-1 rounded border border-blue-600/50 hover:bg-blue-600/20 transition-colors">Edit</button>
+                                <button data-del="${game.__backendId}" class="del-btn text-red-400 hover:text-red-300 text-sm px-3 py-1 rounded border border-red-600/50 hover:bg-red-600/20 transition-colors">Delete</button>
+                            </div>
+                        </div>`;
+        }).join('')}
+                </div>
+            </div>`;
+
+        // Create game
+        document.getElementById('add-game-btn').onclick = () => {
+            const name = document.getElementById('new-game').value.trim();
+            const minScore = parseInt(document.getElementById('min-score').value) || 0;
+            const maxScore = parseInt(document.getElementById('max-score').value) || 100;
+            const msg = document.getElementById('admin-msg');
+            msg.textContent = '';
+
+            if (!name) { msg.textContent = 'Game name cannot be empty.'; msg.style.color = '#f87171'; return; }
+            if (minScore >= maxScore) { msg.textContent = 'Minimum score must be less than maximum score.'; msg.style.color = '#f87171'; return; }
+
+            const slug = slugify(name);
+            if (games().some(g => g.game_slug === slug)) {
+                msg.textContent = 'A game with this name already exists.';
+                msg.style.color = '#f87171';
+                return;
+            }
+
+            const result = dataSdk.create({ type: 'game', game_name: name, game_slug: slug, min_score: minScore, max_score: maxScore });
+            if (result.isOk) {
+                msg.textContent = 'Game created!';
+                msg.style.color = '#86efac';
+                renderAdmin();
+            } else {
+                msg.textContent = 'Error creating game.';
+                msg.style.color = '#f87171';
+            }
+        };
+
+        // Edit / Delete buttons
+        document.querySelectorAll('.edit-btn').forEach(btn => {
+            btn.onclick = () => {
+                const record = games().find(r => r.__backendId === btn.dataset.edit);
+                if (record) showEditModal(record);
+            };
+        });
+
+        document.querySelectorAll('.del-btn').forEach(btn => {
+            btn.onclick = () => {
+                const record = games().find(r => r.__backendId === btn.dataset.del);
+                if (record) showDeleteModal(record);
+            };
+        });
+    }
+
+    function showEditModal(game) {
+        showModal(`
+            <div class="bg-gray-900 rounded-2xl p-6 max-w-md w-full border border-gray-700 shadow-2xl">
+                <h3 class="text-xl font-bold mb-4">Edit Game</h3>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Game Name</label>
+                        <input id="edit-game-name" type="text" value="${game.game_name}"
+                            class="bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
+                    </div>
+                    <div class="flex gap-3">
+                        <div class="flex-1">
+                            <label class="block text-sm text-gray-400 mb-1">Minimum Score</label>
+                            <input id="edit-min-score" type="number" value="${game.min_score}"
+                                class="bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm text-gray-400 mb-1">Maximum Score</label>
+                            <input id="edit-max-score" type="number" value="${game.max_score}"
+                                class="bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
+                        </div>
+                    </div>
+                    <p id="edit-msg" class="text-sm text-gray-400"></p>
+                    <div class="flex gap-3 pt-2">
+                        <button id="edit-cancel-btn" class="flex-1 bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg font-medium transition-colors">Cancel</button>
+                        <button id="edit-save-btn" class="flex-1 bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-lg font-medium transition-colors">Save Changes</button>
+                    </div>
+                </div>
+            </div>`);
+
+        document.getElementById('edit-cancel-btn').onclick = hideModal;
+
+        document.getElementById('edit-save-btn').onclick = () => {
+            const newName = document.getElementById('edit-game-name').value.trim();
+            const minScore = parseInt(document.getElementById('edit-min-score').value) || 0;
+            const maxScore = parseInt(document.getElementById('edit-max-score').value) || 100;
+            const msg = document.getElementById('edit-msg');
+            msg.textContent = '';
+
+            if (!newName) { msg.textContent = 'Game name cannot be empty.'; msg.style.color = '#f87171'; return; }
+            if (minScore >= maxScore) { msg.textContent = 'Min must be less than max.'; msg.style.color = '#f87171'; return; }
+
+            const newSlug = slugify(newName);
+            if (games().some(g => g.game_slug === newSlug && g.__backendId !== game.__backendId)) {
+                msg.textContent = 'A game with this name already exists.';
+                msg.style.color = '#f87171';
+                return;
+            }
+
+            const oldSlug = game.game_slug;
+            dataSdk.update({ ...game, game_name: newName, game_slug: newSlug, min_score: minScore, max_score: maxScore });
+
+            if (oldSlug !== newSlug) {
+                scores().filter(s => s.game_slug === oldSlug).forEach(s => {
+                    dataSdk.update({ ...s, game_slug: newSlug, game_name: newName });
+                });
+            }
+
+            hideModal();
+            renderAdmin();
+        };
+    }
+
+    function showDeleteModal(game) {
+        const count = scores().filter(s => s.game_slug === game.game_slug).length;
+        showModal(`
+            <div class="bg-gray-900 rounded-2xl p-6 max-w-md w-full border border-gray-700 shadow-2xl">
+                <h3 class="text-xl font-bold mb-4 text-red-400">Delete Game</h3>
+                <p class="text-gray-300 mb-3">Are you sure you want to delete "<strong>${game.game_name}</strong>"?</p>
+                <p class="text-sm text-gray-400 mb-2">This will permanently delete:</p>
+                <ul class="text-sm text-gray-400 mb-6 space-y-1 ml-4">
+                    <li>• The game</li>
+                    <li>• All scores for this game (${count} ${count === 1 ? 'submission' : 'submissions'})</li>
+                </ul>
+                <div class="flex gap-3">
+                    <button id="delete-cancel-btn" class="flex-1 bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg font-medium transition-colors">Cancel</button>
+                    <button id="delete-confirm-btn" class="flex-1 bg-red-600 hover:bg-red-500 px-4 py-2 rounded-lg font-medium transition-colors">Delete</button>
+                </div>
+            </div>`);
+
+        document.getElementById('delete-cancel-btn').onclick = hideModal;
+
+        document.getElementById('delete-confirm-btn').onclick = () => {
+            dataSdk.delete(game);
+            scores().filter(s => s.game_slug === game.game_slug).forEach(s => dataSdk.delete(s));
+            hideModal();
+            renderAdmin();
+        };
+    }
+</script>
+</body>
+</html>

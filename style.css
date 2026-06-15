@@ -1,0 +1,35 @@
+body {
+    font-family: 'DM Sans', sans-serif;
+    background: linear-gradient(rgb(15, 18, 25), rgb(26, 31, 46));
+    min-height: 100vh;
+    color: #f3f4f6;
+    margin: 0;
+}
+
+.glow {
+    box-shadow: 0 0 20px rgba(99, 102, 241, 0.15);
+}
+
+.card-hover {
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(99, 102, 241, 0.2);
+}
+
+/* Modal */
+#modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+}
+#modal-backdrop.active {
+    display: flex;
+}

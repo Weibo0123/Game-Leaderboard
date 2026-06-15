@@ -1,493 +1,197 @@
-<!doctype html>
-<html lang="en"><head><script src="/_sdk/telemetry_sdk.js"></script>
+<!DOCTYPE html>
+<html lang="zh">
+<head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gaming Leaderboard</title>
+    <title>School Gaming League</title>
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'DM Sans', sans-serif; }
-        .glow { box-shadow: 0 0 20px rgba(99, 102, 241, 0.15); }
-        .card-hover { transition: transform 0.2s, box-shadow 0.2s; }
-        .card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(99, 102, 241, 0.2); }
-    </style>
-    <script src="/_sdk/resizing_sdk.js" type="text/javascript"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
 </head>
-<body data-template-id="__page-root" class="min-h-screen text-gray-100" style="background: linear-gradient(rgb(15, 18, 25), rgb(26, 31, 46));">
+<body>
+
 <header class="border-b border-gray-800 bg-gray-900/80 backdrop-blur sticky top-0 z-50">
     <nav class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-        <h1 data-template-id="site-title" class="canva-text text-xl font-bold" style="color: rgb(255, 255, 255); font-weight: 700; font-style: normal; font-size: 32px;">🎮 School Gaming League</h1>
-        <div class="flex gap-4 text-sm"><a href="#home" class="hover:text-indigo-400 transition-colors">Home</a> <a href="#home" class="hover:text-indigo-400 transition-colors">Games</a> <a href="#admin" class="hover:text-indigo-400 transition-colors">Admin</a> <a href="#login" class="hover:text-indigo-400 transition-colors" id="login-link">Login</a>
+        <a href="index.html" class="text-xl font-bold text-white" style="font-size:28px;">🎮 School Gaming League</a>
+        <div class="flex gap-4 text-sm">
+            <a href="index.html" class="hover:text-indigo-400 transition-colors">Home</a>
+            <a href="login.html" class="hover:text-indigo-400 transition-colors" id="login-link">Login</a>
         </div>
     </nav>
 </header>
+
 <main class="max-w-6xl mx-auto px-4 py-8" id="app"></main>
-<div id="modal-backdrop" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center"></div>
+
+<div id="modal-backdrop"></div>
+
 <footer class="border-t border-gray-800 mt-12 py-6 text-center text-gray-500 text-sm">
-    <p data-template-id="footer-text" class="canva-text" style="color: rgb(107, 114, 128); font-weight: 400; font-style: normal; font-size: 16px;">© 2026 School Gaming League • Built for competition</p>
+    <p>© 2026 School Gaming League • Built for competition</p>
 </footer>
-<script src="/_sdk/data_sdk.js"></script>
-<script src="/_sdk/editing_sdk.js"></script>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
 <script>
-    (async () => {
-        const CLASSROOMS = ['Room A','Room B','Room C'];
-        let allData = [];
-        let currentUser = null; // null or {classroom:'Room A'} or {admin:true}
-        let activeModal = null; // track which modal is open
+    const params = new URLSearchParams(location.search);
+    const gameSlug = params.get('game');
 
-        // Load user from localStorage on page load
-        function loadUser() {
-            const stored = localStorage.getItem('gameLeaderboardUser');
-            if (stored) {
-                try {
-                    currentUser = JSON.parse(stored);
-                } catch (e) {
-                    currentUser = null;
-                }
-            }
-        }
+    if (gameSlug) {
+        renderGameDetail(gameSlug);
+    } else {
+        renderHome();
+    }
 
-        // Save user to localStorage
-        function saveUser() {
-            if (currentUser) {
-                localStorage.setItem('gameLeaderboardUser', JSON.stringify(currentUser));
-            } else {
-                localStorage.removeItem('gameLeaderboardUser');
-            }
-        }
+    lucide.createIcons();
 
-        loadUser();
-
-        function games() { return allData.filter(r => r.type === 'game'); }
-        function scores() { return allData.filter(r => r.type === 'score'); }
-
-        function calcPoints(gameSlug) {
-            const gs = scores().filter(s => s.game_slug === gameSlug);
-            const validScores = gs.filter(s => s.score !== null && s.score !== undefined && s.score !== '');
-            if (validScores.length === 0) return gs.map(s => ({ ...s, points: 0, hasData: false }));
-            const max = Math.max(...validScores.map(s => parseFloat(s.score) || 0), 0);
-            return gs.map(s => {
-                if (s.score === null || s.score === undefined || s.score === '') {
-                    return { ...s, points: 0, hasData: false };
-                }
-                const score = parseFloat(s.score) || 0;
-                return {
-                    ...s,
-                    points: max > 0 ? (score / max) * 10 : 0,
-                    hasData: true
-                };
-            });
-        }
-
-        function overallRanking() {
-            const totals = {};
-            CLASSROOMS.forEach(c => totals[c] = 0);
-            let gamesWithScores = 0;
-            games().forEach(g => {
-                const pts = calcPoints(g.game_slug);
-                const hasValidScores = pts.some(p => p.hasData);
-                if (hasValidScores) gamesWithScores++;
-                pts.forEach(s => {
-                    if (totals[s.classroom] !== undefined) totals[s.classroom] += s.points;
-                });
-            });
-            return Object.entries(totals).map(([c, p]) => ({classroom: c, points: p}))
-                .sort((a, b) => b.points - a.points);
-        }
-
-        function slugify(name) {
-            return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-        }
-
-        function showModal(content) {
-            const backdrop = document.getElementById('modal-backdrop');
-            backdrop.innerHTML = content;
-            backdrop.classList.remove('hidden');
-            activeModal = true;
-        }
-
-        function hideModal() {
-            const backdrop = document.getElementById('modal-backdrop');
-            backdrop.classList.add('hidden');
-            backdrop.innerHTML = '';
-            activeModal = null;
-        }
-
-        const handler = {
-            onDataChanged(data) {
-                allData = data;
-                route();
-            }
-        };
-
-        console.log(window.dataSdk);
-        //if (!init.isOk) console.error('SDK init failed');
-
-        function route() {
-            const hash = location.hash || '#home';
-            const app = document.getElementById('app');
-            if (hash === '#home') renderHome(app);
-            else if (hash.startsWith('#game/')) renderGame(app, hash.replace('#game/', ''));
-            else if (hash === '#admin') renderAdmin(app);
-            else if (hash === '#login') renderLogin(app);
-            else renderHome(app);
-            lucide.createIcons();
-        }
-
-        window.addEventListener('hashchange', route);
-
-        function renderHome(el) {
-            const ranking = overallRanking();
-            const g = games();
-            el.innerHTML = `
-                <section class="mb-10">
-                    <h2 class="text-2xl font-bold mb-4 flex items-center gap-2"><i data-lucide="trophy" class="text-yellow-400"></i> Overall Ranking</h2>
-                    <div class="bg-gray-800/60 rounded-2xl p-6 glow overflow-x-auto">
-                        <table class="w-full text-left">
-                            <thead><tr class="text-gray-400 text-sm border-b border-gray-700"><th class="pb-3 pr-4">#</th><th class="pb-3">Classroom</th><th class="pb-3 text-right">Points</th></tr></thead>
-                            <tbody>${ranking.map((r, i) => `<tr class="border-b border-gray-700/50 hover:bg-gray-700/30 transition-colors"><td class="py-3 pr-4 font-bold ${i===0?'text-yellow-400':i===1?'text-gray-300':i===2?'text-amber-600':'text-gray-400'}">${i+1}</td><td class="py-3 font-medium">${r.classroom}</td><td class="py-3 text-right font-mono">${r.points.toFixed(2)}</td></tr>`).join('')}</tbody>
-                        </table>
-                    </div>
-                </section>
-                <section>
-                    <h2 class="text-2xl font-bold mb-4 flex items-center gap-2"><i data-lucide="gamepad-2" class="text-indigo-400"></i> Games</h2>
-                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                        ${g.map(game => `<a href="#game/${game.game_slug}" class="card-hover bg-gray-800/60 rounded-xl p-5 text-center font-semibold hover:bg-indigo-600/20 border border-gray-700/50 transition-colors">${game.game_name}</a>`).join('')}
-                        ${g.length === 0 ? '<p class="text-gray-500 col-span-full">No games yet. Admin can add games.</p>' : ''}
-                    </div>
-                </section>`;
-        }
-
-        function renderGame(el, slug) {
-            const game = games().find(g => g.game_slug === slug);
-            if (!game) { el.innerHTML = '<p class="text-gray-400">Game not found.</p>'; return; }
-            const pts = calcPoints(slug).sort((a, b) => b.points - a.points);
-            const hasScores = pts.some(p => p.hasData);
-            const canEdit = currentUser && !currentUser.admin;
-            const myScore = scores().find(s => s.game_slug === slug && s.classroom === currentUser?.classroom);
-
-            el.innerHTML = `
-                <a href="#home" class="text-indigo-400 text-sm hover:underline mb-4 inline-block">← Back</a>
-                <h2 class="text-3xl font-bold mb-6">${game.game_name}</h2>
-                <div class="bg-gray-800/60 rounded-2xl p-6 glow overflow-x-auto mb-8">
-                    ${!hasScores ? '<p class="text-gray-400 text-center py-4">Not Started</p>' : `
-                    <table class="w-full text-left text-sm">
-                        <thead><tr class="text-gray-400 text-xs border-b border-gray-700"><th class="pb-3">#</th><th class="pb-3">Classroom</th><th class="pb-3 text-right">Score</th><th class="pb-3 text-right">Points</th><th class="pb-3">Last Updated</th></tr></thead>
-                        <tbody>${pts.map((r, i) => `<tr class="border-b border-gray-700/50 hover:bg-gray-700/30 transition-colors"><td class="py-3 font-bold ${i===0?'text-yellow-400':'text-gray-400'}">${i+1}</td><td class="py-3">${r.classroom}</td><td class="py-3 text-right font-mono">${r.hasData ? r.score : '—'}</td><td class="py-3 text-right font-mono">${r.hasData ? r.points.toFixed(2) : '—'}</td><td class="py-3 text-xs text-gray-500">${r.updated_by ? `${r.updated_by}<br/>${new Date(r.updated_at).toLocaleDateString()} ${new Date(r.updated_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}` : '—'}</td></tr>`).join('')}
+    // ── Home ─────────────────────────────────────────────────
+    function renderHome() {
+        document.title = 'School Gaming League';
+        const ranking = overallRanking();
+        const g = games();
+        document.getElementById('app').innerHTML = `
+            <section class="mb-10">
+                <h2 class="text-2xl font-bold mb-4 flex items-center gap-2">
+                    <i data-lucide="trophy" class="text-yellow-400"></i> Overall Ranking
+                </h2>
+                <div class="bg-gray-800/60 rounded-2xl p-6 glow overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="text-gray-400 text-sm border-b border-gray-700">
+                                <th class="pb-3 pr-4">#</th>
+                                <th class="pb-3">Classroom</th>
+                                <th class="pb-3 text-right">Points</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${ranking.map((r, i) => `
+                            <tr class="border-b border-gray-700/50 hover:bg-gray-700/30 transition-colors">
+                                <td class="py-3 pr-4 font-bold ${i===0?'text-yellow-400':i===1?'text-gray-300':i===2?'text-amber-600':'text-gray-400'}">${i+1}</td>
+                                <td class="py-3 font-medium">${r.classroom}</td>
+                                <td class="py-3 text-right font-mono">${r.points.toFixed(2)}</td>
+                            </tr>`).join('')}
                         </tbody>
                     </table>
-                    `}
                 </div>
-                ${canEdit ? `
-                <div class="bg-gray-800/60 rounded-2xl p-6 border border-gray-700/50">
-                    <h3 class="font-semibold mb-3">Update Score for ${currentUser.classroom}</h3>
-                    <div class="flex gap-3 items-center flex-wrap">
-                        <div>
-                            <label class="block text-xs text-gray-400 mb-1">Score (${game.min_score}–${game.max_score})</label>
-                            <input id="score-input" type="number" min="${game.min_score}" max="${game.max_score}" value="${myScore?myScore.score:0}" class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-32 text-white focus:border-indigo-500 outline-none">
-                        </div>
-                        <button id="save-score-btn" class="bg-indigo-600 hover:bg-indigo-500 px-5 py-2 rounded-lg font-medium transition-colors">Save</button>
-                    </div>
-                    <p id="score-msg" class="text-sm mt-2 text-gray-400"></p>
-                </div>` : (!currentUser ? '<p class="text-gray-500 text-sm">Log in to edit your score.</p>' : '')}`;
+            </section>
 
-            if (canEdit) {
-                document.getElementById('save-score-btn').onclick = async () => {
-                    const btn = document.getElementById('save-score-btn');
-                    const input = document.getElementById('score-input');
-                    const val = parseFloat(input.value) || 0;
-                    const msg = document.getElementById('score-msg');
-
-                    if (val < game.min_score || val > game.max_score) {
-                        msg.textContent = `Score must be between ${game.min_score} and ${game.max_score}.`;
-                        msg.style.color = '#f87171';
-                        return;
-                    }
-
-                    btn.disabled = true; btn.textContent = 'Saving...';
-                    msg.textContent = '';
-                    let result;
-                    if (myScore) {
-                        result = await window.dataSdk.update({...myScore, score: val, updated_at: new Date().toISOString(), updated_by: currentUser.classroom});
-                    } else {
-                        if (allData.length >= 999) { msg.textContent = 'Data limit reached.'; msg.style.color = '#f87171'; btn.disabled=false; btn.textContent='Save'; return; }
-                        result = await window.dataSdk.create({type:'score', game_slug:slug, game_name:game.game_name, classroom:currentUser.classroom, score:val, updated_at: new Date().toISOString(), updated_by: currentUser.classroom});
-                    }
-                    btn.disabled = false; btn.textContent = 'Save';
-                    if (result.isOk) {
-                        msg.textContent = 'Saved!';
-                        msg.style.color = '#86efac';
-                    } else {
-                        msg.textContent = 'Error saving.';
-                        msg.style.color = '#f87171';
-                    }
-                };
-            }
-        }
-
-        function renderAdmin(el) {
-            if (!currentUser?.admin) { el.innerHTML = '<p class="text-gray-400">Admin access required. <a href="#login" class="text-indigo-400 underline">Login</a></p>'; return; }
-            const g = games();
-            el.innerHTML = `
-                <h2 class="text-2xl font-bold mb-6">Admin Dashboard</h2>
-                <div class="bg-gray-800/60 rounded-2xl p-6 mb-8 border border-gray-700/50">
-                    <h3 class="font-semibold mb-4">Create Game</h3>
-                    <div class="space-y-3">
-                        <input id="new-game" type="text" placeholder="Game name" class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
-                        <div class="flex gap-3">
-                            <div class="flex-1">
-                                <label class="block text-xs text-gray-400 mb-1">Minimum Score</label>
-                                <input id="min-score" type="number" value="0" class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
-                            </div>
-                            <div class="flex-1">
-                                <label class="block text-xs text-gray-400 mb-1">Maximum Score</label>
-                                <input id="max-score" type="number" value="100" class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
-                            </div>
-                        </div>
-                        <button id="add-game-btn" class="bg-green-600 hover:bg-green-500 px-5 py-2 rounded-lg font-medium transition-colors">Create Game</button>
-                    </div>
-                    <p id="admin-msg" class="text-sm mt-3 text-gray-400"></p>
+            <section>
+                <h2 class="text-2xl font-bold mb-4 flex items-center gap-2">
+                    <i data-lucide="gamepad-2" class="text-indigo-400"></i> Games
+                </h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    ${g.map(game => `
+                    <a href="index.html?game=${game.game_slug}" class="card-hover bg-gray-800/60 rounded-xl p-5 text-center font-semibold hover:bg-indigo-600/20 border border-gray-700/50 transition-colors">
+                        ${game.game_name}
+                    </a>`).join('')}
+                    ${g.length === 0 ? '<p class="text-gray-500 col-span-full">No games yet.</p>' : ''}
                 </div>
-                <div class="bg-gray-800/60 rounded-2xl p-6 border border-gray-700/50">
-                    <h3 class="font-semibold mb-3">Manage Games</h3>
-                    ${g.length===0?'<p class="text-gray-500">No games.</p>':''}
-                    <div class="space-y-2">${g.map(game => {
-                const submissionCount = scores().filter(s => s.game_slug === game.game_slug).length;
-                return `<div class="flex justify-between items-center bg-gray-900/50 rounded-lg px-4 py-3"><div><div class="font-medium">${game.game_name}</div><div class="text-xs text-gray-500">Score range: ${game.min_score}–${game.max_score}</div><div class="text-xs text-gray-500 mt-1">Submissions: ${submissionCount}</div></div><div class="flex gap-2"><button data-edit="${game.__backendId}" class="edit-btn text-blue-400 hover:text-blue-300 text-sm px-3 py-1 rounded border border-blue-600/50 hover:bg-blue-600/20 transition-colors">Edit</button><button data-del="${game.__backendId}" class="del-btn text-red-400 hover:text-red-300 text-sm px-3 py-1 rounded border border-red-600/50 hover:bg-red-600/20 transition-colors">Delete</button></div></div>`;
-            }).join('')}</div>
-                </div>`;
+            </section>`;
+        lucide.createIcons();
+    }
 
-            document.getElementById('add-game-btn').onclick = async () => {
-                const name = document.getElementById('new-game').value.trim();
-                const minScore = parseInt(document.getElementById('min-score').value) || 0;
-                const maxScore = parseInt(document.getElementById('max-score').value) || 100;
-                const msg = document.getElementById('admin-msg');
-
-                msg.textContent = '';
-                if (!name) { msg.textContent = 'Game name cannot be empty.'; msg.style.color = '#f87171'; return; }
-                if (minScore >= maxScore) { msg.textContent = 'Minimum score must be less than maximum score.'; msg.style.color = '#f87171'; return; }
-
-                const slug = slugify(name);
-                if (games().some(g => g.game_slug === slug)) {
-                    msg.textContent = 'A game with this name already exists.';
-                    msg.style.color = '#f87171';
-                    return;
-                }
-
-                if (allData.length >= 999) { msg.textContent = 'Data limit reached.'; msg.style.color = '#f87171'; return; }
-                const btn = document.getElementById('add-game-btn');
-                btn.disabled = true; btn.textContent = 'Creating...';
-                const result = await window.dataSdk.create({type:'game', game_name:name, game_slug:slug, classroom:'', score:0, min_score:minScore, max_score:maxScore});
-                btn.disabled = false; btn.textContent = 'Create Game';
-                if (result.isOk) {
-                    msg.textContent = 'Game created!';
-                    msg.style.color = '#86efac';
-                    document.getElementById('new-game').value = '';
-                    document.getElementById('min-score').value = '0';
-                    document.getElementById('max-score').value = '100';
-                } else {
-                    msg.textContent = 'Error creating game.';
-                    msg.style.color = '#f87171';
-                }
-            };
-
-            document.querySelectorAll('.edit-btn').forEach(btn => {
-                btn.onclick = () => {
-                    const id = btn.dataset.edit;
-                    const record = games().find(r => r.__backendId === id);
-                    if (!record) return;
-                    showEditGameModal(record);
-                };
-            });
-
-            document.querySelectorAll('.del-btn').forEach(btn => {
-                btn.onclick = () => {
-                    const id = btn.dataset.del;
-                    const record = games().find(r => r.__backendId === id);
-                    if (!record) return;
-                    showDeleteConfirmModal(record);
-                };
-            });
+    // ── Game Detail ──────────────────────────────────────────
+    function renderGameDetail(slug) {
+        const game = games().find(g => g.game_slug === slug);
+        if (!game) {
+            document.getElementById('app').innerHTML = '<p class="text-gray-400">Game not found. <a href="index.html" class="text-indigo-400 underline">Back to home</a></p>';
+            return;
         }
 
-        function showEditGameModal(game) {
-            const modalContent = `
-                <div class="bg-gray-900 rounded-2xl p-6 max-w-md w-full border border-gray-700 shadow-2xl">
-                    <h3 class="text-xl font-bold mb-4">Edit Game</h3>
-                    <div class="space-y-4">
-                        <div>
-                            <label class="block text-sm text-gray-400 mb-1">Game Name</label>
-                            <input id="edit-game-name" type="text" value="${game.game_name}" class="bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
-                        </div>
-                        <div class="flex gap-3">
-                            <div class="flex-1">
-                                <label class="block text-sm text-gray-400 mb-1">Minimum Score</label>
-                                <input id="edit-min-score" type="number" value="${game.min_score}" class="bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
-                            </div>
-                            <div class="flex-1">
-                                <label class="block text-sm text-gray-400 mb-1">Maximum Score</label>
-                                <input id="edit-max-score" type="number" value="${game.max_score}" class="bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 w-full text-white focus:border-indigo-500 outline-none">
-                            </div>
-                        </div>
-                        <p id="edit-msg" class="text-sm text-gray-400"></p>
-                        <div class="flex gap-3 pt-2">
-                            <button id="edit-cancel-btn" class="flex-1 bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg font-medium transition-colors">Cancel</button>
-                            <button id="edit-save-btn" class="flex-1 bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-lg font-medium transition-colors">Save Changes</button>
-                        </div>
+        document.title = game.game_name + ' — School Gaming League';
+        const currentUser = loadUser();
+        const pts = calcPoints(slug).sort((a, b) => b.points - a.points);
+        const hasScores = pts.some(p => p.hasData);
+        const canEdit = currentUser && !currentUser.admin;
+        const myScore = scores().find(s => s.game_slug === slug && s.classroom === currentUser?.classroom);
+
+        document.getElementById('app').innerHTML = `
+            <a href="index.html" class="text-indigo-400 text-sm hover:underline mb-4 inline-block">← Back</a>
+            <h2 class="text-3xl font-bold mb-6">${game.game_name}</h2>
+
+            <div class="bg-gray-800/60 rounded-2xl p-6 glow overflow-x-auto mb-8">
+                ${!hasScores ? '<p class="text-gray-400 text-center py-4">No scores submitted yet.</p>' : `
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="text-gray-400 text-xs border-b border-gray-700">
+                            <th class="pb-3">#</th>
+                            <th class="pb-3">Classroom</th>
+                            <th class="pb-3 text-right">Score</th>
+                            <th class="pb-3 text-right">Points</th>
+                            <th class="pb-3">Last Updated</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${pts.map((r, i) => `
+                        <tr class="border-b border-gray-700/50 hover:bg-gray-700/30 transition-colors">
+                            <td class="py-3 font-bold ${i===0?'text-yellow-400':'text-gray-400'}">${i+1}</td>
+                            <td class="py-3">${r.classroom}</td>
+                            <td class="py-3 text-right font-mono">${r.hasData ? r.score : '—'}</td>
+                            <td class="py-3 text-right font-mono">${r.hasData ? r.points.toFixed(2) : '—'}</td>
+                            <td class="py-3 text-xs text-gray-500">${r.updated_by
+            ? `${r.updated_by}<br/>${new Date(r.updated_at).toLocaleDateString()} ${new Date(r.updated_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`
+            : '—'}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>`}
+            </div>
+
+            ${canEdit ? `
+            <div class="bg-gray-800/60 rounded-2xl p-6 border border-gray-700/50">
+                <h3 class="font-semibold mb-3">Update Score for ${currentUser.classroom}</h3>
+                <div class="flex gap-3 items-end flex-wrap">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">Score (${game.min_score}–${game.max_score})</label>
+                        <input id="score-input" type="number" min="${game.min_score}" max="${game.max_score}"
+                            value="${myScore ? myScore.score : 0}"
+                            class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-32 text-white focus:border-indigo-500 outline-none">
                     </div>
-                </div>`;
-            showModal(modalContent);
+                    <button id="save-score-btn" class="bg-indigo-600 hover:bg-indigo-500 px-5 py-2 rounded-lg font-medium transition-colors">Save</button>
+                </div>
+                <p id="score-msg" class="text-sm mt-2 text-gray-400"></p>
+            </div>` : (!currentUser
+            ? '<p class="text-gray-500 text-sm">Log in to edit your score. <a href="login.html" class="text-indigo-400 underline">Login</a></p>'
+            : '')}`;
 
-            document.getElementById('edit-cancel-btn').onclick = () => hideModal();
-
-            document.getElementById('edit-save-btn').onclick = async () => {
-                const newName = document.getElementById('edit-game-name').value.trim();
-                const minScore = parseInt(document.getElementById('edit-min-score').value) || 0;
-                const maxScore = parseInt(document.getElementById('edit-max-score').value) || 100;
-                const msg = document.getElementById('edit-msg');
-
-                msg.textContent = '';
-                if (!newName) { msg.textContent = 'Game name cannot be empty.'; msg.style.color = '#f87171'; return; }
-                if (minScore >= maxScore) { msg.textContent = 'Minimum score must be less than maximum score.'; msg.style.color = '#f87171'; return; }
-
-                const newSlug = slugify(newName);
-                const existingGameWithSlug = games().find(g => g.game_slug === newSlug && g.__backendId !== game.__backendId);
-                if (existingGameWithSlug) {
-                    msg.textContent = 'A game with this name already exists.';
-                    msg.style.color = '#f87171';
-                    return;
-                }
-
-                const btn = document.getElementById('edit-save-btn');
-                btn.disabled = true;
-                btn.textContent = 'Saving...';
-
-                // Update game record
-                const oldSlug = game.game_slug;
-                const updateResult = await window.dataSdk.update({
-                    ...game,
-                    game_name: newName,
-                    game_slug: newSlug,
-                    min_score: minScore,
-                    max_score: maxScore
-                });
-
-                if (!updateResult.isOk) {
-                    msg.textContent = 'Error updating game.';
-                    msg.style.color = '#f87171';
-                    btn.disabled = false;
-                    btn.textContent = 'Save Changes';
-                    return;
-                }
-
-                // If slug changed, update all related score records
-                if (oldSlug !== newSlug) {
-                    const relatedScores = scores().filter(s => s.game_slug === oldSlug);
-                    for (const score of relatedScores) {
-                        await window.dataSdk.update({
-                            ...score,
-                            game_slug: newSlug,
-                            game_name: newName
-                        });
-                    }
-                }
-
-                hideModal();
-                // Show success message after a brief delay to allow UI to update
-                setTimeout(() => {
-                    const msgEl = document.getElementById('admin-msg');
-                    if (msgEl) {
-                        msgEl.textContent = 'Game updated successfully.';
-                        msgEl.style.color = '#86efac';
-                    }
-                }, 100);
-            };
-        }
-
-        function showDeleteConfirmModal(game) {
-            const relatedScoresCount = scores().filter(s => s.game_slug === game.game_slug).length;
-            const modalContent = `
-                <div class="bg-gray-900 rounded-2xl p-6 max-w-md w-full border border-gray-700 shadow-2xl">
-                    <h3 class="text-xl font-bold mb-4 text-red-400">Delete Game</h3>
-                    <p class="text-gray-300 mb-3">Are you sure you want to delete "<strong>${game.game_name}</strong>"?</p>
-                    <p class="text-sm text-gray-400 mb-4">This action will permanently delete:</p>
-                    <ul class="text-sm text-gray-400 mb-6 space-y-1 ml-4">
-                        <li>• The game</li>
-                        <li>• All scores submitted for this game (${relatedScoresCount} ${relatedScoresCount === 1 ? 'submission' : 'submissions'})</li>
-                        <li>• All leaderboard data related to this game</li>
-                    </ul>
-                    <div class="flex gap-3">
-                        <button id="delete-cancel-btn" class="flex-1 bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg font-medium transition-colors">Cancel</button>
-                        <button id="delete-confirm-btn" class="flex-1 bg-red-600 hover:bg-red-500 px-4 py-2 rounded-lg font-medium transition-colors">Delete</button>
-                    </div>
-                </div>`;
-            showModal(modalContent);
-
-            document.getElementById('delete-cancel-btn').onclick = () => hideModal();
-
-            document.getElementById('delete-confirm-btn').onclick = async () => {
-                const btn = document.getElementById('delete-confirm-btn');
-                btn.disabled = true;
-                btn.textContent = '...';
-
-                // Delete game record
-                await window.dataSdk.delete(game);
-
-                // Delete all related score records
-                const relatedScores = scores().filter(s => s.game_slug === game.game_slug);
-                for (const s of relatedScores) {
-                    await window.dataSdk.delete(s);
-                }
-
-                hideModal();
-                // Show success message after a brief delay
-                setTimeout(() => {
-                    const msgEl = document.getElementById('admin-msg');
-                    if (msgEl) {
-                        msgEl.textContent = 'Game deleted successfully.';
-                        msgEl.style.color = '#86efac';
-                    }
-                }, 100);
-            };
-        }
-
-        function renderLogin(el) {
-            el.innerHTML = `
-                <h2 class="text-2xl font-bold mb-6">Login</h2>
-                <div class="bg-gray-800/60 rounded-2xl p-6 max-w-sm border border-gray-700/50">
-                    <label class="block text-sm text-gray-400 mb-2" for="class-select">Select your classroom</label>
-                    <select id="class-select" class="bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 w-full text-white mb-4 focus:border-indigo-500 outline-none">
-                        <option value="">-- Select --</option>
-                        ${CLASSROOMS.map(c => `<option value="${c}">${c}</option>`).join('')}
-                        <option value="admin">Admin</option>
-                    </select>
-                    <button id="login-btn" class="bg-indigo-600 hover:bg-indigo-500 w-full py-2 rounded-lg font-medium transition-colors">Login</button>
-                    ${currentUser ? `<p class="mt-3 text-sm text-green-400">Logged in as ${currentUser.admin?'Admin':currentUser.classroom}. <button id="logout-btn" class="text-red-400 underline">Logout</button></p>` : ''}
-                </div>`;
-
-            document.getElementById('login-btn').onclick = () => {
-                const val = document.getElementById('class-select').value;
-                if (!val) return;
-                if (val === 'admin') currentUser = {admin: true};
-                else currentUser = {classroom: val};
-                saveUser();
-                document.getElementById('login-link').textContent = currentUser.admin ? 'Admin' : currentUser.classroom;
-                location.hash = '#home';
-            };
-            if (document.getElementById('logout-btn')) {
-                document.getElementById('logout-btn').onclick = () => { currentUser = null; saveUser(); document.getElementById('login-link').textContent = 'Login'; route(); };
-            }
-        }
-
-        route();
         lucide.createIcons();
 
-        // Update login link on page load to reflect saved user
-        if (currentUser) {
-            document.getElementById('login-link').textContent = currentUser.admin ? 'Admin' : currentUser.classroom;
+        if (canEdit) {
+            document.getElementById('save-score-btn').onclick = () => {
+                const btn = document.getElementById('save-score-btn');
+                const input = document.getElementById('score-input');
+                const msg = document.getElementById('score-msg');
+                const val = parseFloat(input.value) || 0;
+
+                if (val < game.min_score || val > game.max_score) {
+                    msg.textContent = `Score must be between ${game.min_score} and ${game.max_score}.`;
+                    msg.style.color = '#f87171';
+                    return;
+                }
+
+                btn.disabled = true;
+                btn.textContent = 'Saving...';
+                msg.textContent = '';
+
+                const existing = scores().find(s => s.game_slug === slug && s.classroom === currentUser.classroom);
+                let result;
+                if (existing) {
+                    result = dataSdk.update({ ...existing, score: val, updated_at: new Date().toISOString(), updated_by: currentUser.classroom });
+                } else {
+                    result = dataSdk.create({ type: 'score', game_slug: slug, game_name: game.game_name, classroom: currentUser.classroom, score: val, updated_at: new Date().toISOString(), updated_by: currentUser.classroom });
+                }
+
+                btn.disabled = false;
+                btn.textContent = 'Save';
+                if (result.isOk) {
+                    msg.textContent = 'Saved!';
+                    msg.style.color = '#86efac';
+                    renderGameDetail(slug); // refresh scores
+                } else {
+                    msg.textContent = 'Error saving.';
+                    msg.style.color = '#f87171';
+                }
+            };
         }
-    })();
+    }
 </script>
-<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a0bde67e3545986a',t:'MTc4MTQ4Nzk3OS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script>
-</body></html>
+</body>
+</html>
